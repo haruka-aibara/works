@@ -1,4 +1,4 @@
-FROM gradle:9@sha256:a16370cdf4fab2bdec80810ba7f7d577fc2ce86eb1332b067031fcc19d947ed5 AS base
+FROM gradle:9@sha256:eac075c62b05b8129307dace8bdfd5da4e7c9c87ef0fc896324ef1608bab8742 AS base
 CMD ["bash"]
 
 # test-and-build
