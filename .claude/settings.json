@@ -56,7 +56,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "CMD=$(jq -r '.tool_input.command'); if echo \"$CMD\" | grep -qE 'git[[:space:]]+push.*(main|master)'; then echo 'BLOCKED: main への直接 push は禁止。ブランチを切って PR にする' >&2; exit 2; fi"
+            "command": "CMD=$(jq -r '.tool_input.command'); if echo \"$CMD\" | grep -qE 'git[[:space:]]+push([[:space:]].*)?[[:space:]:+](main|master)([[:space:]]|$)'; then echo 'BLOCKED: main への直接 push は禁止。ブランチを切って PR にする' >&2; exit 2; fi"
           }
         ]
       }
