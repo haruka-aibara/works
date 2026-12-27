@@ -7,14 +7,14 @@
 # terraform の版は .terraform-version（CI と HCP Terraform が読む）とそろえる。Renovate が両方を同じ PR で上げる。
 terraform = "1.17.3"
 tflint = "0.66.0"
-aws-cli = "2.43.3"
-gh = "2.106.1"
-kubectl = "1.37.3"
+aws-cli = "2.44.7"
+gh = "2.108.0"
+kubectl = "1.38.0"
 helm = "4.3.3"
 minikube = "1.39.0"
-node = "26.15.0"
-python = "3.15.2"
-uv = "0.13.13"
+node = "26.15.1"
+python = "3.15.3"
+uv = "0.14.0"
 jq = "1.8.2"
 # gcloud は mise では vfox プラグインしかない（配布元のチェックサム・署名の確認はない）
 # https://github.com/mise-plugins/vfox-gcloud
@@ -24,11 +24,11 @@ gcloud = "594.0.0"
 # mise は npm パッケージのスクリプトを既定で実行しないが、Claude Code は postinstall で本体のバイナリをつなぐので、Claude Code 自身のスクリプトだけ許可する
 # 本体は版が固定された別パッケージ（@anthropic-ai/claude-code-linux-x64 など）から入る
 # https://mise.jdx.dev/dev-tools/backends/npm.html
-"npm:@anthropic-ai/claude-code" = { version = "2.1.332", allow_builds = ["@anthropic-ai/claude-code"] }
+"npm:@anthropic-ai/claude-code" = { version = "2.1.352", allow_builds = ["@anthropic-ai/claude-code"] }
 # Python 製のツールは pypi バックエンドで入れる（uv で入れる）
 # https://mise.jdx.dev/dev-tools/backends/pypi.html
 "pypi:flake8" = "7.5.0"
-"pypi:pylint" = "4.1.5"
+"pypi:pylint" = "4.2.1"
 "pypi:pyre-check" = "0.10.0"
 "pypi:pytest" = "9.2.0"
 "pypi:ansible-core" = "2.22.1"
