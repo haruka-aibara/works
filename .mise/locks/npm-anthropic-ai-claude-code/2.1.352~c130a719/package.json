@@ -7,6 +7,6 @@
     }
   },
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.332"
+    "@anthropic-ai/claude-code": "2.1.352"
   }
 }
