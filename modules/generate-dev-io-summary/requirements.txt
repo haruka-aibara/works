@@ -4,6 +4,6 @@ beautifulsoup4==4.15.0
 # plan で layer が作り直される。
 certifi==2026.11.20
 charset-normalizer==3.5.3
-idna==3.21
-soupsieve==4.1.4
-urllib3==2.8.0
+idna==3.22
+soupsieve==4.1.6
+urllib3==2.8.1

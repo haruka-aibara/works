@@ -14,10 +14,10 @@
   "dependencies": {
     "body-parser": "^2.0.0",
     "express": "^5.0.0",
-    "mongodb": "^7.0.0"
+    "mongodb": "^8.0.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
-    "playwright": "1.65.2"
+    "@playwright/test": "1.66.1",
+    "playwright": "1.66.1"
   }
 }
