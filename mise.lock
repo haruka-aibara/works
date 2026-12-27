@@ -175,7 +175,7 @@ uv = { path = ".mise/locks/pypi-ansible-core/2.22.1", digest = "sha256:2fc722ee1
 version = "26.11.1"
 backend = "pypi:ansible-lint"
 specifiers = ["26.11.1"]
-uv = { path = ".mise/locks/pypi-ansible-lint/26.11.1", digest = "sha256:d73e95ad26b772444fc5493bdc4cb1e903233a61af25d7f49e818070703c68bd" }
+uv = { path = ".mise/locks/pypi-ansible-lint/26.11.1", digest = "sha256:a56f843143e3fdc842f9f367e143c53b63fa3ed553447139f45bc535e1febef6" }
 
 [[tools."pypi:flake8"]]
 version = "7.5.0"
@@ -198,7 +198,7 @@ specifiers = ["0.10.0"]
 version = "9.2.0"
 backend = "pypi:pytest"
 specifiers = ["9.2.0"]
-uv = { path = ".mise/locks/pypi-pytest/9.2.0", digest = "sha256:715e4adabafe74016ffd53a4623734e8526a55078c528e012f1d3a365a904f3b" }
+uv = { path = ".mise/locks/pypi-pytest/9.2.0", digest = "sha256:309c04104572db4af5635e8e9f3a8a00a5885ef8fa0ca5ccdce4051deebc7a22" }
 
 [[tools.python]]
 version = "3.15.3"
