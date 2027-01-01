@@ -7,7 +7,7 @@
 # terraform の版は .terraform-version（CI と HCP Terraform が読む）とそろえる。Renovate が両方を同じ PR で上げる。
 terraform = "1.17.3"
 tflint = "0.66.0"
-aws-cli = "2.44.7"
+aws-cli = "2.44.9"
 gh = "2.108.0"
 kubectl = "1.38.0"
 helm = "4.3.3"
