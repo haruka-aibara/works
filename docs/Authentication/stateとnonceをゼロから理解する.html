@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>stateとnonceをゼロから理解する</title>
+<style>
+:root{
+  --bg:#fbfaf8; --card:#fff; --ink:#23201d; --muted:#6b645c; --line:#e3ded6;
+  --lane:#eeeae4; --warn-bg:#fdf3f1; --warn-line:#e0b4ac;
+  --c1:#3d6b9c; --c2:#b8562f; --c3:#5f8248; --c4:#7a63a0; --stop:#c2453a; --on:#fff;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#17161a; --card:#1e1d22; --ink:#e8e4dd; --muted:#9d968c; --line:#34323a;
+    --lane:#2a2830; --warn-bg:#2a1e1d; --warn-line:#6b3b35;
+    --c1:#5c8cc0; --c2:#cf6c42; --c3:#77a05c; --c4:#9680bd; --stop:#d75b4f; --on:#15141a;
+  }
+}
+*{box-sizing:border-box}
+body{
+  margin:0;padding:2.5rem 1.25rem 5rem;background:var(--bg);color:var(--ink);
+  font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  line-height:1.85;font-size:16px;
+}
+main{max-width:52rem;margin:0 auto}
+h1{font-size:1.9rem;line-height:1.35;margin:0 0 .4rem}
+.lede{color:var(--muted);margin:0 0 2.5rem;font-size:1.02rem}
+h2{font-size:1.25rem;margin:3rem 0 .6rem;padding-top:1.4rem;border-top:1px solid var(--line)}
+h3{font-size:1.02rem;margin:1.8rem 0 .4rem}
+p{margin:.7rem 0}
+figure{margin:1.4rem 0;padding:1.1rem 1.1rem .8rem;background:var(--card);border:1px solid var(--line);border-radius:10px}
+figure svg{display:block;width:100%;height:auto}
+figcaption{margin-top:.7rem;font-size:.86rem;color:var(--muted);line-height:1.7}
+.note{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:10px;padding:.9rem 1.1rem;margin:1.4rem 0}
+.note strong{color:var(--stop)}
+table{border-collapse:collapse;width:100%;margin:1.2rem 0;font-size:.93rem}
+th,td{border:1px solid var(--line);padding:.5rem .7rem;text-align:left;vertical-align:top}
+th{background:var(--lane);font-weight:600}
+code{background:var(--lane);padding:.1em .4em;border-radius:4px;font-size:.9em}
+pre{background:var(--lane);border:1px solid var(--line);border-radius:8px;padding:.9rem 1rem;margin:1.2rem 0;overflow-x:auto;font-size:.85rem;line-height:1.7}
+pre code{background:none;padding:0}
+ul{padding-left:1.3rem}li{margin:.35rem 0}
+a{color:var(--c1)}
+.hole{color:var(--stop)}
+blockquote{
+  margin:1.2rem 0;padding:1rem 1.2rem;background:var(--card);
+  border:1px solid var(--line);border-left:4px solid var(--c1);border-radius:0 10px 10px 0;
+}
+blockquote p{margin:.4rem 0}
+.tw{overflow-x:auto;margin:1.2rem 0}
+.tw table{margin:0}
+@media (max-width:640px){.tw table{min-width:36rem}}
+
+/* ---- 進捗ロードマップ ---- */
+.rm{margin:1.6rem 0 1.2rem}
+.rm ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem}
+.rm li{
+  flex:1 1 8rem;min-width:0;margin:0;padding:.4rem .6rem;border-radius:8px;font-size:.8rem;
+  line-height:1.45;border:1px solid var(--line);background:var(--lane);color:var(--muted);
+}
+.rm li .n{display:block;font-size:.72rem;letter-spacing:.04em}
+.rm li.done{border-color:var(--c3);color:var(--c3);background:transparent}
+.rm li.now{
+  border-color:var(--c1);border-width:2px;background:var(--c1);color:var(--on);font-weight:600;
+}
+.rm li.now .n,.rm li.done .n{font-weight:600}
+.rmbox{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1.2rem 1.1rem .9rem;margin:1.4rem 0}
+.rmbox .ttl{font-size:.86rem;font-weight:600;margin:0 0 .2rem}
+.rmbox .cap{margin:.8rem 0 0;font-size:.84rem;color:var(--muted);line-height:1.7}
+
+/* ---- 確認問題 ---- */
+.quiz{
+  margin:1.6rem 0;padding:1rem 1.1rem;border:1px solid var(--c3);border-radius:10px;
+  background:var(--card);
+}
+.quiz .q{margin:0;font-size:.95rem}
+.quiz .q b{color:var(--c3)}
+.quiz details{margin:.7rem 0 0}
+.quiz summary{
+  cursor:pointer;font-size:.86rem;color:var(--c1);width:fit-content;
+  padding:.25rem .7rem;border:1px solid var(--c1);border-radius:6px;list-style:none;
+}
+.quiz summary::-webkit-details-marker{display:none}
+.quiz summary::before{content:"▶ ";font-size:.7em}
+.quiz details[open] summary::before{content:"▼ "}
+.quiz .ans{margin-top:.7rem;padding-top:.7rem;border-top:1px dashed var(--line);font-size:.93rem}
+.quiz .ans p{margin:.4rem 0}
+.url{font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<main>
+
+<h1>stateとnonceをゼロから理解する</h1>
+<p class="lede">「〇〇でログイン」の裏で URL に付いて往復している 2 つの合言葉を、3 人の登場人物だけで追います。</p>
+
+<h2>この記事の目的</h2>
+
+<p>OAuth や OpenID Connect の解説を読んで、state や nonce のところで分からなくなった経験はありませんか。</p>
+
+<p>それは読解力の問題ではありません。多くの記事は「state で CSRF を防ぐ」「nonce でリプレイを防ぐ」という<strong>結論</strong>から始まります。この説明が成立するのは、リダイレクトでブラウザがどう往復するか、その途中で何が起きうるかが、すでに頭に入っている人だけです。名前を覚えても、何に騙されるのを防いでいるのかが分からないので、設問の形が少し変わると答えられません。</p>
+
+<p>そこでこの記事は、あえて遠回りします。<strong>「ログインを外に頼む」というところから始めて、5 ステップで進みます。</strong>登場人物は最後まで 3 人だけです。</p>
+
+<ul>
+<li><strong>利用者</strong>（のブラウザ）</li>
+<li><strong>間のサービス</strong>：利用者が使いたいサービス。自分ではパスワードを持たない</li>
+<li><strong>認証主体</strong>：利用者のアカウントを管理していて、本人確認を引き受ける側</li>
+</ul>
+
+<p>ゴールは用語を覚えることではなく、<strong>「これがないと、間のサービスが何に騙されるのか」を自分の言葉で説明できること</strong>です。</p>
+
+<div class="rmbox">
+<p class="ttl">この記事の道のり</p>
+<nav class="rm" aria-label="全体のロードマップ">
+<ol>
+<li><span class="n">STEP 1</span>ログインを外に頼む</li>
+<li><span class="n">STEP 2</span>往復はブラウザが運ぶ</li>
+<li><span class="n">STEP 3</span>state</li>
+<li><span class="n">STEP 4</span>ID トークン</li>
+<li><span class="n">STEP 5</span>nonce</li>
+</ol>
+</nav>
+<p class="cap">state は STEP 3、nonce は STEP 5 で出てきます。どちらも「合言葉を作って、あとで確かめる」だけの仕組みですが、<strong>その前のステップがないと、何を確かめているのかが分かりません。</strong>STEP 1・2・4 は、そのための前提です。</p>
+</div>
+
+<h2>STEP 1：ログインを外に頼む</h2>
+
+<nav class="rm" aria-label="進捗">
+<ol>
+<li class="now"><span class="n">STEP 1</span>ログインを外に頼む</li>
+<li><span class="n">STEP 2</span>往復はブラウザが運ぶ</li>
+<li><span class="n">STEP 3</span>state</li>
+<li><span class="n">STEP 4</span>ID トークン</li>
+<li><span class="n">STEP 5</span>nonce</li>
+</ol>
+</nav>
+
+<p>「Google でログイン」のボタンを押したことがあると思います。押すと Google の画面に移り、ログインすると元のサービスに戻ってきます。</p>
+
+<p>このとき、間のサービスは<strong>利用者のパスワードを一度も見ていません。</strong>パスワードを預かると、漏えいしたときの責任も負うことになります。持たずに済むなら、持たないほうがいい。そこで本人確認は認証主体に任せて、<strong>「誰がログインしたか」という結果だけをもらいます。</strong></p>
+
+<figure>
+<svg viewBox="0 0 700 410" role="img" aria-label="利用者・間のサービス・認証主体の3者の間のログインの流れ">
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--c1)"/></marker>
+    <marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--c4)"/></marker>
+  </defs>
+  <g font-size="12" font-weight="600" text-anchor="middle">
+    <rect x="50" y="8" width="120" height="34" rx="6" fill="var(--lane)"/><text x="110" y="30" fill="var(--ink)">利用者</text>
+    <rect x="290" y="8" width="120" height="34" rx="6" fill="var(--lane)"/><text x="350" y="30" fill="var(--ink)">間のサービス</text>
+    <rect x="530" y="8" width="120" height="34" rx="6" fill="var(--lane)"/><text x="590" y="30" fill="var(--ink)">認証主体</text>
+  </g>
+  <g stroke="var(--line)" stroke-width="2"><line x1="110" y1="42" x2="110" y2="400"/><line x1="350" y1="42" x2="350" y2="400"/><line x1="590" y1="42" x2="590" y2="400"/></g>
+  <g font-size="11" fill="var(--ink)">
+    <line x1="110" y1="80" x2="348" y2="80" stroke="var(--c1)" stroke-width="2" marker-end="url(#a1)"/>
+    <text x="122" y="73">① 使いたい</text>
+    <line x1="350" y1="120" x2="112" y2="120" stroke="var(--c1)" stroke-width="2" marker-end="url(#a1)"/>
+    <text x="122" y="113">② 「認証主体でログインしてきて」（リダイレクト）</text>
+    <line x1="110" y1="160" x2="588" y2="160" stroke="var(--c1)" stroke-width="2" marker-end="url(#a1)"/>
+    <text x="362" y="153">③ 頼まれたので来ました</text>
+    <line x1="110" y1="200" x2="588" y2="200" stroke="var(--c1)" stroke-width="2" marker-end="url(#a1)"/>
+    <text x="362" y="193">④ ID・パスワードでログイン</text>
+    <line x1="590" y1="240" x2="112" y2="240" stroke="var(--c1)" stroke-width="2" marker-end="url(#a1)"/>
+    <text x="122" y="233">⑤ 「間のサービスに戻って」＋認可コード（リダイレクト）</text>
+    <line x1="110" y1="280" x2="348" y2="280" stroke="var(--c1)" stroke-width="2" marker-end="url(#a1)"/>
+    <text x="122" y="273">⑥ 認可コードを届ける</text>
+    <line x1="350" y1="320" x2="588" y2="320" stroke="var(--c4)" stroke-width="2.5" marker-end="url(#a4)"/>
+    <text x="362" y="313">⑦ 認可コードを渡して、トークンを頼む</text>
+    <line x1="590" y1="360" x2="352" y2="360" stroke="var(--c4)" stroke-width="2.5" marker-end="url(#a4)"/>
+    <text x="362" y="353">⑧ トークン（ID トークン入り）</text>
+  </g>
+  <g font-size="10.5"><rect x="0" y="384" width="12" height="4" fill="var(--c1)"/><text x="18" y="390" fill="var(--muted)">ブラウザが運ぶ通信</text>
+  <rect x="150" y="384" width="12" height="4" fill="var(--c4)"/><text x="168" y="390" fill="var(--muted)">間のサービスと認証主体が直接話す通信</text></g>
+</svg>
+<figcaption>認可コードは「あとでトークンと交換できる引換券」です。引換券だけをブラウザに運ばせ、大事なトークンは ⑦⑧ で直接受け取ります。この記事の番号 ①〜⑧ は、以降のステップでもこのまま使います。</figcaption>
+</figure>
+
+<p>仕組みによって、3 人の呼び名が変わります。中身は同じです。</p>
+
+<div class="tw"><table>
+<tr><th>仕組み</th><th>間のサービス</th><th>認証主体</th></tr>
+<tr><td>OAuth 2.0</td><td>クライアント</td><td>認可サーバ</td></tr>
+<tr><td>OpenID Connect（OIDC）</td><td>RP（Relying Party）</td><td>OP（OpenID Provider）、IdP</td></tr>
+<tr><td>SAML</td><td>SP（Service Provider）</td><td>IdP</td></tr>
+</table></div>
+
+<div class="quiz">
+<p class="q"><b>確認問題</b> ②〜⑥ の間、間のサービスと認証主体は直接話しているでしょうか。</p>
+<details>
+<summary>答えを見る</summary>
+<div class="ans">
+<p><strong>話していません。</strong>②〜⑥ は全部、利用者のブラウザが行ったり来たりしているだけです。</p>
+<p>つまり、間のサービスが ⑥ で受け取る認可コードは、<strong>ブラウザが持ってきたもの</strong>です。ブラウザが持ってきたものは、本当に自分が送り出したブラウザが持ち帰ったものなのか。これが STEP 2 の問いです。</p>
+</div>
+</details>
+</div>
+
+<h2>STEP 2：往復はブラウザが運ぶ</h2>
+
+<nav class="rm" aria-label="進捗">
+<ol>
+<li class="done"><span class="n">STEP 1 ✓</span>ログインを外に頼む</li>
+<li class="now"><span class="n">STEP 2</span>往復はブラウザが運ぶ</li>
+<li><span class="n">STEP 3</span>state</li>
+<li><span class="n">STEP 4</span>ID トークン</li>
+<li><span class="n">STEP 5</span>nonce</li>
+</ol>
+</nav>
+
+<p>② と ⑤ の「リダイレクト」は、サーバが <strong>「次はこの URL を開いて」</strong>と返すことです。ブラウザは言われたとおりにその URL を開き直します。渡したい値は、<strong>URL の <code>?</code> より後ろ（クエリ文字列）</strong>に入れて運ばせます。</p>
+
+<pre><code>② 間のサービス → ブラウザ
+HTTP/1.1 302 Found
+Location: https://auth.example/authorize?client_id=svc&amp;redirect_uri=https://svc.example/callback
+
+⑤ 認証主体 → ブラウザ
+HTTP/1.1 302 Found
+Location: https://svc.example/callback?code=AbC123</code></pre>
+
+<p>⑥ でブラウザが開くのは、<code>https://svc.example/callback?code=AbC123</code> という<strong>ただの URL</strong>です。ここに落とし穴があります。URL は、誰がどのブラウザで開いても届きます。</p>
+
+<figure>
+<svg viewBox="0 0 700 250" role="img" aria-label="戻り口のURLは誰のブラウザから開いても同じ形で届く">
+  <g font-size="11">
+    <rect x="0" y="10" width="270" height="70" rx="6" fill="var(--lane)"/>
+    <text x="14" y="32" font-weight="600" fill="var(--c3)">正規の流れ</text>
+    <text x="14" y="52" fill="var(--ink)">自分で ① から始めた利用者が</text>
+    <text x="14" y="70" fill="var(--ink)">⑤ で受け取って開く</text>
+    <rect x="0" y="120" width="270" height="70" rx="6" fill="var(--warn-bg)" stroke="var(--warn-line)"/>
+    <text x="14" y="142" font-weight="600" fill="var(--stop)">誰かに踏まされた流れ</text>
+    <text x="14" y="162" fill="var(--ink)">① を始めていない人が、メールの</text>
+    <text x="14" y="180" fill="var(--ink)">リンクや罠ページ経由で開く</text>
+    <path d="M272,45 L420,95" stroke="var(--c3)" stroke-width="2" fill="none"/>
+    <path d="M272,155 L420,105" stroke="var(--stop)" stroke-width="2" fill="none"/>
+    <rect x="420" y="60" width="280" height="80" rx="6" fill="var(--card)" stroke="var(--c1)" stroke-width="1.5"/>
+    <text x="434" y="82" font-weight="600" fill="var(--c1)">間のサービスに届くもの</text>
+    <text x="434" y="104" class="url" fill="var(--ink)">GET /callback?code=AbC123</text>
+    <text x="434" y="124" class="url" fill="var(--ink)">Cookie: SID=（そのブラウザの番号札）</text>
+  </g>
+  <rect x="0" y="206" width="700" height="38" rx="6" fill="var(--card)" stroke="var(--stop)" stroke-width="1.5"/>
+  <text x="14" y="230" font-size="11.5" fill="var(--ink)">どちらも形は同じ。<tspan font-weight="600" fill="var(--stop)">「このブラウザが自分で ① から始めた流れの続きか」は、届いたものからは分からない</tspan>。</text>
+</svg>
+<figcaption>Cookie の番号札（セッション ID）で「どのブラウザか」は分かります。分からないのは、そのブラウザが本当にこの認可コードを取りに行ったのかどうかです。番号札の仕組みは「セッション管理と入力の扱いをゼロから理解する」の STEP 1 にあります。</figcaption>
+</figure>
+
+<div class="quiz">
+<p class="q"><b>確認問題</b> 攻撃者が、自分のアカウントで ⑤ までを済ませ、⑥ の URL を開かずに手元に取っておきました。この URL を被害者に開かせると、何が起きるでしょうか。</p>
+<details>
+<summary>答えを見る</summary>
+<div class="ans">
+<p>間のサービスは、<strong>被害者のブラウザが、攻撃者の認可コードを持ってきた</strong>と受け取ります。区別できないので、そのまま ⑦⑧ に進み、<strong>被害者のブラウザを攻撃者のアカウントとつないでしまいます。</strong></p>
+<p>何がまずいのかを、STEP 3 で見ます。</p>
+</div>
+</details>
+</div>
+
+<h2>STEP 3：state ─ 帰ってきたのは、送り出したブラウザか</h2>
+
+<nav class="rm" aria-label="進捗">
+<ol>
+<li class="done"><span class="n">STEP 1 ✓</span>ログインを外に頼む</li>
+<li class="done"><span class="n">STEP 2 ✓</span>往復はブラウザが運ぶ</li>
+<li class="now"><span class="n">STEP 3</span>state</li>
+<li><span class="n">STEP 4</span>ID トークン</li>
+<li><span class="n">STEP 5</span>nonce</li>
+</ol>
+</nav>
+
+<p>STEP 2 の確認問題の攻撃を、流れで見ます。被害者は気付かないまま、<strong>攻撃者のアカウントで</strong>間のサービスを使うことになります。</p>
+
+<figure>
+<svg viewBox="0 0 700 200" role="img" aria-label="攻撃者の認可コードを被害者に踏ませる攻撃の流れ">
+  <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+  <g font-size="10.5">
+    <rect x="0" y="10" width="160" height="110" rx="6" fill="var(--warn-bg)" stroke="var(--warn-line)"/>
+    <text x="10" y="30" font-weight="600" fill="var(--stop)">1. 攻撃者</text>
+    <text x="10" y="50" fill="var(--ink)">自分のアカウントで</text>
+    <text x="10" y="66" fill="var(--ink)">⑤ まで進め、⑥ の</text>
+    <text x="10" y="82" fill="var(--ink)">URL を開かずに取る</text>
+    <text x="10" y="104" class="url" fill="var(--stop)">?code=攻撃者の</text>
+    <line x1="162" y1="65" x2="176" y2="65" stroke="var(--muted)" stroke-width="2" marker-end="url(#a2)"/>
+    <rect x="180" y="10" width="160" height="110" rx="6" fill="var(--warn-bg)" stroke="var(--warn-line)"/>
+    <text x="190" y="30" font-weight="600" fill="var(--stop)">2. 被害者に踏ませる</text>
+    <text x="190" y="50" fill="var(--ink)">メールのリンクや、</text>
+    <text x="190" y="66" fill="var(--ink)">罠ページに埋めた</text>
+    <text x="190" y="82" fill="var(--ink)">画像タグなどで</text>
+    <text x="190" y="98" fill="var(--ink)">開かせる</text>
+    <line x1="342" y1="65" x2="356" y2="65" stroke="var(--muted)" stroke-width="2" marker-end="url(#a2)"/>
+    <rect x="360" y="10" width="160" height="110" rx="6" fill="var(--lane)"/>
+    <text x="370" y="30" font-weight="600" fill="var(--c1)">3. 間のサービス</text>
+    <text x="370" y="50" fill="var(--ink)">被害者のブラウザから</text>
+    <text x="370" y="66" fill="var(--ink)">⑥ が来たと思い、</text>
+    <text x="370" y="82" fill="var(--ink)">攻撃者のアカウントと</text>
+    <text x="370" y="98" fill="var(--ink)">つなぐ</text>
+    <line x1="522" y1="65" x2="536" y2="65" stroke="var(--muted)" stroke-width="2" marker-end="url(#a2)"/>
+    <rect x="540" y="10" width="160" height="110" rx="6" fill="var(--stop)"/>
+    <text x="550" y="30" font-weight="600" fill="var(--on)">4. 被害</text>
+    <text x="550" y="50" fill="var(--on)">被害者が入れたデータ</text>
+    <text x="550" y="66" fill="var(--on)">（ファイル、予定、</text>
+    <text x="550" y="82" fill="var(--on)">カード情報など）が</text>
+    <text x="550" y="98" fill="var(--on)">攻撃者の側に入る</text>
+  </g>
+  <rect x="0" y="140" width="700" height="50" rx="6" fill="var(--card)" stroke="var(--line)"/>
+  <text x="14" y="161" font-size="11.5" fill="var(--ink)">被害者の画面上は、ふつうにつながったように見える。攻撃者はあとで自分のアカウントに</text>
+  <text x="14" y="180" font-size="11.5" fill="var(--ink)">ログインするだけで、被害者が入れたものを<tspan font-weight="600" fill="var(--stop)">全部見られる</tspan>。</text>
+</svg>
+<figcaption>被害者が自分で何かを盗まれたわけではなく、「被害者の操作が、攻撃者のアカウントに向かう」のがこの攻撃です。被害者に意図しないリクエストを送らせるので、CSRF の一種です。</figcaption>
+</figure>
+
+<p>防ぎ方は、<strong>送り出すときに合言葉を持たせて、帰ってきたときに同じ合言葉を持っているかを見る</strong>ことです。この合言葉が <strong>state</strong> です。OAuth 2.0 の仕様（RFC 6749）で、パラメタの名前まで決まっています。</p>
+
+<figure>
+<svg viewBox="0 0 700 300" role="img" aria-label="stateを作って往復させ、戻ってきた値を照合する流れ">
+  <g font-size="10.5">
+    <text x="0" y="14" font-size="12.5" font-weight="600" fill="var(--c3)">正規の流れ ─ 一致するので通す</text>
+    <rect x="0" y="24" width="220" height="74" rx="6" fill="var(--lane)"/>
+    <text x="10" y="44" font-weight="600" fill="var(--c1)">② 間のサービス</text>
+    <text x="10" y="62" fill="var(--ink)">乱数 7f2k を作り、このブラウザ</text>
+    <text x="10" y="78" fill="var(--ink)">のセッションに記録してから送り出す</text>
+    <rect x="240" y="24" width="220" height="74" rx="6" fill="var(--lane)"/>
+    <text x="250" y="44" font-weight="600" fill="var(--c1)">③〜⑤ 認証主体</text>
+    <text x="250" y="62" class="url" fill="var(--ink)">?…&amp;state=7f2k を受け取り、</text>
+    <text x="250" y="78" class="url" fill="var(--ink)">?code=…&amp;state=7f2k で返す</text>
+    <rect x="480" y="24" width="220" height="74" rx="6" fill="var(--c3)"/>
+    <text x="490" y="44" font-weight="600" fill="var(--on)">⑥ 間のサービス</text>
+    <text x="490" y="62" fill="var(--on)">記録 7f2k ＝ 届いた 7f2k</text>
+    <text x="490" y="78" fill="var(--on)">→ 自分が送り出した流れ</text>
+
+    <text x="0" y="136" font-size="12.5" font-weight="600" fill="var(--stop)">攻撃の流れ ─ 一致しないので弾く</text>
+    <rect x="0" y="146" width="220" height="74" rx="6" fill="var(--warn-bg)" stroke="var(--warn-line)"/>
+    <text x="10" y="166" font-weight="600" fill="var(--stop)">攻撃者のブラウザで</text>
+    <text x="10" y="184" fill="var(--ink)">攻撃者のセッションには</text>
+    <text x="10" y="200" fill="var(--ink)">state 9x8q が記録される</text>
+    <rect x="240" y="146" width="220" height="74" rx="6" fill="var(--warn-bg)" stroke="var(--warn-line)"/>
+    <text x="250" y="166" font-weight="600" fill="var(--stop)">被害者に踏ませる URL</text>
+    <text x="250" y="184" class="url" fill="var(--ink)">?code=攻撃者の&amp;state=9x8q</text>
+    <text x="250" y="200" fill="var(--ink)">（被害者の state は知らない）</text>
+    <rect x="480" y="146" width="220" height="74" rx="6" fill="var(--stop)"/>
+    <text x="490" y="166" font-weight="600" fill="var(--on)">⑥ 間のサービス</text>
+    <text x="490" y="184" fill="var(--on)">被害者のセッションの記録と</text>
+    <text x="490" y="200" fill="var(--on)">9x8q が一致しない → 弾く</text>
+  </g>
+  <rect x="0" y="240" width="700" height="50" rx="6" fill="var(--card)" stroke="var(--c3)" stroke-width="1.5"/>
+  <text x="14" y="261" font-size="11.5" fill="var(--ink)">state を<tspan font-weight="600">作るのも、記録するのも、確かめるのも間のサービス</tspan>。ブラウザは運ぶだけ、</text>
+  <text x="14" y="280" font-size="11.5" fill="var(--ink)">認証主体は受け取った値を<tspan font-weight="600">そのまま付けて返す</tspan>だけ。</text>
+</svg>
+<figcaption>被害者が ① から始めていないなら、被害者のセッションには state の記録そのものがありません。その場合も一致しないので弾けます。記録の置き場所は、番号札にひも付けたサーバ側の表でも、Cookie そのものでも構いません。</figcaption>
+</figure>
+
+<div class="quiz">
+<p class="q"><b>確認問題</b> 実装を楽にするために、state を毎回 <code>abc</code> という固定の値にしました。これで STEP 3 の攻撃を防げるでしょうか。</p>
+<details>
+<summary>答えを見る</summary>
+<div class="ans">
+<p><strong>防げません。</strong>攻撃者も自分で試せば <code>abc</code> だと分かるので、踏ませる URL に <code>state=abc</code> を付ければ一致してしまいます。</p>
+<p>state は、<strong>推測できない乱数を、流れのたびに作る</strong>から意味があります。合言葉が攻撃者に知られない、という前提で成り立つ仕組みです。</p>
+</div>
+</details>
+</div>
+
+<h2>STEP 4：ID トークン ─ 認証主体が書く本人証明書</h2>
+
+<nav class="rm" aria-label="進捗">
+<ol>
+<li class="done"><span class="n">STEP 1 ✓</span>ログインを外に頼む</li>
+<li class="done"><span class="n">STEP 2 ✓</span>往復はブラウザが運ぶ</li>
+<li class="done"><span class="n">STEP 3 ✓</span>state</li>
+<li class="now"><span class="n">STEP 4</span>ID トークン</li>
+<li><span class="n">STEP 5</span>nonce</li>
+</ol>
+</nav>
+
+<p>ここまでは OAuth 2.0 の話です。OAuth 2.0 は「間のサービスに、利用者のデータを一部使ってよいと許可する」仕組みで、<strong>「この人は誰か」を伝える決まった形を持っていません。</strong></p>
+
+<p>そこで OIDC は、⑧ のトークン応答に <strong>ID トークン</strong>を足しました。認証主体が「この人は、うちの会員の○○さんです。私が保証します」と書いて、<strong>署名した証明書</strong>です。</p>
+
+<figure>
+<svg viewBox="0 0 700 290" role="img" aria-label="IDトークンの3つの部分と、中身の主な項目">
+  <g font-size="11">
+    <rect x="0" y="10" width="150" height="40" rx="6" fill="var(--c1)"/><text x="75" y="35" text-anchor="middle" fill="var(--on)" font-weight="600">ヘッダ</text>
+    <text x="160" y="36" font-size="16" fill="var(--muted)">.</text>
+    <rect x="175" y="10" width="330" height="40" rx="6" fill="var(--c3)"/><text x="340" y="35" text-anchor="middle" fill="var(--on)" font-weight="600">ペイロード（中身）</text>
+    <text x="515" y="36" font-size="16" fill="var(--muted)">.</text>
+    <rect x="530" y="10" width="170" height="40" rx="6" fill="var(--c4)"/><text x="615" y="35" text-anchor="middle" fill="var(--on)" font-weight="600">署名</text>
+    <text x="0" y="70" fill="var(--muted)">署名アルゴリズムなど</text>
+    <text x="530" y="70" fill="var(--muted)">認証主体の秘密鍵で作る</text>
+    <path d="M175,52 L60,92 M505,52 L640,92" stroke="var(--c3)" stroke-width="1.5" fill="none"/>
+    <rect x="0" y="92" width="700" height="150" rx="6" fill="var(--card)" stroke="var(--c3)" stroke-width="1.5"/>
+    <g class="url">
+    <text x="16" y="118" fill="var(--c3)" font-weight="600">iss</text><text x="90" y="118" fill="var(--ink)">誰が書いたか（認証主体）</text>
+    <text x="16" y="142" fill="var(--c3)" font-weight="600">sub</text><text x="90" y="142" fill="var(--ink)">誰のことか（利用者の ID）</text>
+    <text x="16" y="166" fill="var(--c3)" font-weight="600">aud</text><text x="90" y="166" fill="var(--ink)">誰あてか（間のサービス）</text>
+    <text x="16" y="190" fill="var(--c3)" font-weight="600">exp</text><text x="90" y="190" fill="var(--ink)">いつまで有効か</text>
+    <text x="16" y="214" fill="var(--c3)" font-weight="600">iat</text><text x="90" y="214" fill="var(--ink)">いつ書いたか</text>
+    </g>
+    <text x="400" y="142" fill="var(--muted)">3 つとも base64url でエンコードして</text>
+    <text x="400" y="162" fill="var(--muted)">「.」でつなぐ（JWT という形式）</text>
+  </g>
+  <rect x="0" y="252" width="700" height="32" rx="6" fill="var(--warn-bg)" stroke="var(--warn-line)"/>
+  <text x="14" y="273" font-size="11.5" fill="var(--ink)">書いていないこと：<tspan font-weight="600" fill="var(--stop)">この証明書を、どのログインの流れのために書いたか</tspan></text>
+</svg>
+<figcaption>間のサービスは、署名を認証主体の公開鍵で確かめ、iss・aud・exp を見ます。これで「認証主体が、自分あてに書いた、期限内の証明書」だと分かります。</figcaption>
+</figure>
+
+<div class="quiz">
+<p class="q"><b>確認問題</b> 攻撃者が、被害者の ID トークン（期限内のもの）を何かの方法で手に入れました。攻撃者は、自分のブラウザで ① からログインを始め、戻ってくるところで、その ID トークンを差し込みます。署名・iss・aud・exp の確認で弾けるでしょうか。</p>
+<details>
+<summary>答えを見る</summary>
+<div class="ans">
+<p><strong>弾けません。</strong>ID トークンは全部本物です。認証主体が書き、間のサービスあてで、期限内です。間のサービスは、<strong>攻撃者を被害者としてログインさせてしまいます。</strong></p>
+<p>足りないのは、「この証明書は、<strong>今回のこの流れ</strong>のために書かれたものか」の確認です。それが STEP 5 の nonce です。</p>
+</div>
+</details>
+</div>
+
+<h2>STEP 5：nonce ─ その証明書は、今回のログインのものか</h2>
+
+<nav class="rm" aria-label="進捗">
+<ol>
+<li class="done"><span class="n">STEP 1 ✓</span>ログインを外に頼む</li>
+<li class="done"><span class="n">STEP 2 ✓</span>往復はブラウザが運ぶ</li>
+<li class="done"><span class="n">STEP 3 ✓</span>state</li>
+<li class="done"><span class="n">STEP 4 ✓</span>ID トークン</li>
+<li class="now"><span class="n">STEP 5</span>nonce</li>
+</ol>
+</nav>
+
+<p>nonce は "number used once"、<strong>1 回だけ使う値</strong>という意味です。作り方は state とまったく同じで、② で間のサービスが乱数を作り、このブラウザのセッションに記録して、送り出す URL に付けます。</p>
+
+<p>違うのは、<strong>戻ってくる場所</strong>です。認証主体は nonce を URL にそのまま付けて返すのではなく、<strong>ID トークンの中に書き込んで、署名してから返します。</strong>間のサービスは、ID トークンの中の nonce と、記録しておいた値を比べます。</p>
+
+<figure>
+<svg viewBox="0 0 700 270" role="img" aria-label="stateとnonceの戻り方の違い">
+  <g font-size="10.5">
+    <rect x="0" y="0" width="340" height="200" rx="8" fill="var(--card)" stroke="var(--c1)" stroke-width="1.5"/>
+    <text x="14" y="24" font-size="12.5" font-weight="600" fill="var(--c1)">state</text>
+    <text x="14" y="50" fill="var(--ink)">戻り方：⑤ の URL に、認可コードと並べて</text>
+    <text x="14" y="70" class="url" fill="var(--ink)">/callback?code=AbC123&amp;state=7f2k</text>
+    <text x="14" y="100" fill="var(--ink)">確かめること：この<tspan font-weight="600">認可コード</tspan>は、</text>
+    <text x="14" y="118" fill="var(--ink)">このブラウザが始めた流れのものか</text>
+    <text x="14" y="148" fill="var(--ink)">防ぐ攻撃：攻撃者の認可コードを、</text>
+    <text x="14" y="166" fill="var(--ink)">被害者に使わせる</text>
+    <text x="14" y="186" fill="var(--stop)">（被害者が攻撃者のアカウントにつながる）</text>
+    <rect x="360" y="0" width="340" height="200" rx="8" fill="var(--card)" stroke="var(--c4)" stroke-width="1.5"/>
+    <text x="374" y="24" font-size="12.5" font-weight="600" fill="var(--c4)">nonce</text>
+    <text x="374" y="50" fill="var(--ink)">戻り方：ID トークンの中に、署名付きで</text>
+    <text x="374" y="70" class="url" fill="var(--ink)">{ "sub": "…", "nonce": "n8Qz", … }</text>
+    <text x="374" y="100" fill="var(--ink)">確かめること：この<tspan font-weight="600">ID トークン</tspan>は、</text>
+    <text x="374" y="118" fill="var(--ink)">このブラウザが始めた流れのために書かれたか</text>
+    <text x="374" y="148" fill="var(--ink)">防ぐ攻撃：手に入れた他人の ID トークンを、</text>
+    <text x="374" y="166" fill="var(--ink)">攻撃者が自分の流れに差し込む</text>
+    <text x="374" y="186" fill="var(--stop)">（攻撃者が被害者としてログインする）</text>
+  </g>
+  <rect x="0" y="216" width="700" height="48" rx="6" fill="var(--lane)"/>
+  <text x="14" y="236" font-size="11.5" fill="var(--ink)">共通点：<tspan font-weight="600">間のサービスが作り、このブラウザのセッションに記録し、② の URL に付けて送り出す</tspan>。</text>
+  <text x="14" y="255" font-size="11.5" fill="var(--ink)">ID トークンの中に書かれた nonce は、署名があるので攻撃者が書き換えられない。</text>
+</svg>
+<figcaption>STEP 4 の確認問題では、攻撃者のセッションに記録された nonce と、差し込んだ被害者の ID トークンの中の nonce（被害者がログインしたときの値）が一致しないので、弾けます。</figcaption>
+</figure>
+
+<p>OIDC には、ID トークンを ⑧ ではなく ⑤ のリダイレクトで、ブラウザ経由で返す使い方（インプリシットフロー・ハイブリッドフロー）もあります。ID トークンがブラウザを通るぶん、盗まれたり差し込まれたりしやすいので、<strong>この使い方では nonce が必須</strong>と仕様で決まっています。</p>
+
+<div class="quiz">
+<p class="q"><b>確認問題</b> ハイブリッドフローで、state はきちんと確かめています。それでも nonce は必要でしょうか。</p>
+<details>
+<summary>答えを見る</summary>
+<div class="ans">
+<p><strong>必要です。</strong>攻撃者が<strong>自分のブラウザで</strong>流れを始めると、戻ってくる state は攻撃者自身のセッションのものなので、照合に通ります。攻撃者は、そこに並んで返ってくる ID トークンだけを、被害者のものに差し替えます。</p>
+<p>state が結び付けているのは「ブラウザと流れ」で、<strong>ID トークンそのものとは結び付いていません。</strong>ID トークンと流れを結び付けられるのは、ID トークンの中に書かれる nonce だけです。</p>
+</div>
+</details>
+</div>
+
+<h2>まとめ：そのまま使える説明テンプレート</h2>
+
+<blockquote>
+<p><strong>30 秒版</strong></p>
+<p>state と nonce は、どちらも間のサービスが作る使い捨ての合言葉です。ログインを認証主体に頼むとき、送り出す URL に付けて、自分でも記録しておきます。state は認可コードと一緒に URL で戻ってきて、「この認可コードは自分が送り出したブラウザのものか」を確かめます。nonce は ID トークンの中に書かれて戻ってきて、「この ID トークンは今回のログインのために書かれたものか」を確かめます。</p>
+</blockquote>
+
+<blockquote>
+<p><strong>2 分版（30 秒版に足す分）</strong></p>
+<p>間のサービスと認証主体の間の往復は、ブラウザがリダイレクトで URL を運んでいるだけです。戻り口の URL は誰のブラウザから開いても同じ形で届くので、間のサービスは、それが自分の送り出した流れの続きかどうかを、合言葉なしでは判断できません。</p>
+<p>state がないと、攻撃者の認可コードを被害者に踏ませて、被害者の操作を攻撃者のアカウントに向けられます。nonce がないと、手に入れた他人の ID トークンを攻撃者が自分の流れに差し込んで、その人としてログインできます。ID トークンは署名・宛先・期限が全部本物なので、nonce でしか見分けられません。</p>
+</blockquote>
+
+<h2>よくある誤解</h2>
+
+<h3>state はブラウザが作る</h3>
+<p>作るのは間のサービスです。ブラウザは、② で渡された URL を開き、⑤ で渡された URL を開くだけで、値には触れません。</p>
+
+<h3>ID トークンには有効期限があるから、nonce はいらない</h3>
+<p>期限（exp）が防ぐのは、古い ID トークンの使い回しです。期限内に手に入れた ID トークンをすぐ差し込まれたら、期限では防げません。nonce は期限内でも、流れが違えば弾けます。</p>
+
+<h3>state と nonce は同じものの別名</h3>
+<p>作り方と記録の仕方は同じですが、戻り方と、確かめる対象が違います。state は URL で戻って認可コードを守り、nonce は ID トークンの中で戻って ID トークンを守ります。</p>
+
+<h2>次の一歩</h2>
+
+<ul>
+<li><strong>PKCE</strong>：⑥ の認可コードそのものを横取りされても、⑦ で使えないようにする仕組み。スマホアプリのように、横取りされやすい場面で使う（<a href="OAuth.html">OAuth</a>）</li>
+<li><strong>Cookie とセッション ID</strong>：「このブラウザのセッションに記録する」の中身（<a href="../Web%20Application%20Security/%E3%82%BB%E3%83%83%E3%82%B7%E3%83%A7%E3%83%B3%E7%AE%A1%E7%90%86%E3%81%A8%E5%85%A5%E5%8A%9B%E3%81%AE%E6%89%B1%E3%81%84%E3%82%92%E3%82%BC%E3%83%AD%E3%81%8B%E3%82%89%E7%90%86%E8%A7%A3%E3%81%99%E3%82%8B.html">セッション管理と入力の扱いをゼロから理解する</a>・<a href="../Networking/HTTP/Cookie%E3%81%AE%E5%B1%9E%E6%80%A7.html">Cookie の属性</a>）</li>
+<li><strong>SAML</strong>：同じ「ログインを外に頼む」を、XML の署名付きアサーションでやる仕組み（<a href="SAML.html">SAML</a>）</li>
+</ul>
+
+<h2>参考</h2>
+
+<ul>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6749.html#section-10.12">RFC 6749 - The OAuth 2.0 Authorization Framework（10.12 Cross-Site Request Forgery）</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9700.html">RFC 9700 - Best Current Practice for OAuth 2.0 Security</a></li>
+<li><a href="https://openid.net/specs/openid-connect-core-1_0.html">OpenID Connect Core 1.0（2 ID Token、3.1.2.1 Authentication Request、15.5.2 Nonce Implementation Notes）</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc7519.html">RFC 7519 - JSON Web Token (JWT)</a></li>
+</ul>
+
+</main>
+</body>
+</html>
